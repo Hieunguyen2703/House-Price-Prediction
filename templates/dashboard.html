@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard dự báo giá nhà Hà Nội</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <div class="page">
+        <h1 class="title">DASHBOARD PHÂN TÍCH & DỰ BÁO GIÁ NHÀ HÀ NỘI</h1>
+
+        <div class="layout">
+            <div class="panel form-panel">
+                <div class="panel-header dark">Nhập thông số căn nhà</div>
+                <form method="POST" class="form-body">
+                    <label>Diện tích (m²):</label>
+                    <input type="number" step="0.1" name="area_clean" value="{{ form_data.area_clean }}" required>
+
+                    <label>Quận / Huyện:</label>
+                    <select name="district">
+                        {% for d in districts %}
+                        <option value="{{ d }}" {% if form_data.district==d %}selected{% endif %}>{{ d }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label>Phường/Xã:</label>
+                    <input type="text" name="ward" value="{{ form_data.ward }}">
+
+                    <label>Đường/Phố:</label>
+                    <input type="text" name="street" value="{{ form_data.street }}">
+
+                    <label>Loại bất động sản:</label>
+                    <select name="property_type">
+                        {% for value, label in property_types %}
+                        <option value="{{ value }}" {% if form_data.property_type==value %}selected{% endif %}>{{ label
+                            }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <div class="two-cols">
+                        <div>
+                            <label>Mặt tiền (m):</label>
+                            <input type="number" step="0.1" name="frontage" value="{{ form_data.frontage }}">
+                        </div>
+                        <div>
+                            <label>Đường vào (m):</label>
+                            <input type="number" step="0.1" name="road_width" value="{{ form_data.road_width }}">
+                        </div>
+                    </div>
+
+                    <div class="two-cols">
+                        <div>
+                            <label>Số tầng:</label>
+                            <input type="number" step="1" name="floors" value="{{ form_data.floors }}">
+                        </div>
+                        <div>
+                            <label>Số phòng ngủ:</label>
+                            <input type="number" step="1" name="bedroom" value="{{ form_data.bedroom }}">
+                        </div>
+                    </div>
+
+                    <label>Số phòng tắm/WC:</label>
+                    <input type="number" step="1" name="bathroom" value="{{ form_data.bathroom }}">
+
+                    <label>Ngõ ô tô vào được không?</label>
+                    <select name="car_access">
+                        <option value="1" {% if form_data.car_access=="1" %}selected{% endif %}>Có</option>
+                        <option value="0" {% if form_data.car_access=="0" %}selected{% endif %}>Không / Không rõ
+                        </option>
+                    </select>
+
+                    <label>Pháp lý:</label>
+                    <select name="legal_status">
+                        {% for value, label in legal_status %}
+                        <option value="{{ value }}" {% if form_data.legal_status==value %}selected{% endif %}>{{ label
+                            }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label>Hướng nhà:</label>
+                    <select name="house_direction">
+                        {% for value, label in house_directions %}
+                        <option value="{{ value }}" {% if form_data.house_direction==value %}selected{% endif %}>{{
+                            label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label>Tình trạng nội thất</label>
+                    <select name="interior_status">
+                        {% for value, label in interior_status_options %}
+                        <option value="{{ value }}" {% if form_data.interior_status==value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit">Phân Tích & Dự Báo</button>
+                </form>
+            </div>
+
+            <div class="right">
+                <div class="panel">
+                    <div class="panel-header green">Kết quả Định giá (Hybrid Model)</div>
+
+                    {% if error %}
+                    <div class="error-box"><b>Lỗi:</b> {{ error }}</div>
+                    {% endif %}
+
+                    {% if result %}
+                    <div class="result-box">
+                        <p class="muted">Giá trị ước tính cuối cùng:</p>
+                        <div class="final-price">{{ result.pred_hybrid_billion }} tỷ VNĐ</div>
+                        <div class="final-sub">{{ result.pred_hybrid_million }} triệu VNĐ</div>
+                        <hr>
+                        <div class="metric-row">
+                            <div>
+                                <b>XGBoost segmented</b>
+                                <p>{{ result.pred_xgb_billion }} tỷ VNĐ</p>
+                            </div>
+                            <div>
+                                <b>LSTM trend factor</b>
+                                <p>
+                                    {{ "%.4f"|format(result.factor) }}
+                                    {% if result.trend_percent >= 0 %}
+                                    <span class="up">(+{{ "%.2f"|format(result.trend_percent) }}%)</span>
+                                    {% else %}
+                                    <span class="down">({{ "%.2f"|format(result.trend_percent) }}%)</span>
+                                    {% endif %}
+                                </p>
+                            </div>
+                            <div>
+                                <b>Phân khúc dự đoán</b>
+                                <p>{{ result.segment_label }}</p>
+                            </div>
+                        </div>
+                        <p class="api-note">API GET 200 OK | Hybrid = XGBoost segmented × LSTM trend factor</p>
+                    </div>
+                    {% else %}
+                    <div class="empty-result">Nhập thông số căn nhà rồi bấm <b>Phân Tích & Dự Báo</b>.</div>
+                    {% endif %}
+                </div>
+
+                <div class="panel chart-panel">
+                    <div class="panel-header cyan">Phân tích xu hướng giá/m² theo dữ liệu thu thập</div>
+                    <div class="chart-wrap">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const trendData = JSON.parse('{{ trend_data | safe }}');
+        const ctx = document.getElementById('trendChart');
+
+        const colors = ['rgb(255, 127, 14)', 'rgb(37, 99, 235)', 'rgb(22, 163, 74)'];
+        const datasets = (trendData.datasets || []).map((ds, index) => ({
+            label: ds.label,
+            data: ds.data,
+            borderColor: colors[index % colors.length],
+            backgroundColor: 'rgba(255, 127, 14, 0.12)',
+            tension: 0.25,
+            fill: false,
+            spanGaps: true,
+            pointRadius: 4
+        }));
+
+        new Chart(ctx, {
+            type: 'line',
+            data: { labels: trendData.labels || [], datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: true } },
+                scales: {
+                    y: { title: { display: true, text: 'Giá trung bình/m² (triệu VNĐ)' } },
+                    x: { title: { display: true, text: 'Thời gian' } }
+                }
+            }
+        });
+    </script>
+</body>
+
+</html>
